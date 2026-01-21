@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#050505">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Shake & Guess</title>
+    <style>
+        /* =========================================
+           CSS VARIABLES & RESET
+           ========================================= */
+        :root {
+            --bg-color: #050505;
+            --neon-blue: #00f3ff;
+            --neon-pink: #bc13fe;
+            --neon-green: #0aff68;
+            --glass: rgba(255, 255, 255, 0.05);
+            --border: rgba(255, 255, 255, 0.1);
+            --font-main: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: white;
+            font-family: var(--font-main);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* =========================================
+           BACKGROUND ANIMATION (CANVAS)
+           ========================================= */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            opacity: 0.6;
+        }
+
+        /* =========================================
+           UI LAYOUT
+           ========================================= */
+        #app-container {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 40px 20px;
+            max-width: 500px;
+        }
+
+        header {
+            text-align: center;
+            margin-top: env(safe-area-inset-top);
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            background: linear-gradient(90deg, var(--neon-blue), white);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 900;
+        }
+
+        /* =========================================
+           MAIN DISPLAY (NUMBER/EMOJI)
+           ========================================= */
+        #display-area {
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        #result-content {
+            font-size: 8rem;
+            font-weight: 800;
+            text-align: center;
+            color: white;
+            text-shadow: 0 0 30px var(--neon-blue);
+            opacity: 0;
+            transform: scale(0.5);
+            transition: all 0.1s ease-out;
+            line-height: 1;
+        }
+
+        /* Animation Classes */
+        .pop-in {
+            animation: springPop 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes springPop {
+            0% { opacity: 0; transform: scale(0.5) rotate(-10deg); filter: blur(10px); }
+            50% { opacity: 1; transform: scale(1.1) rotate(5deg); filter: blur(0px); }
+            100% { opacity: 1; transform: scale(1) rotate(0deg); }
+        }
+
+        .shake-anim {
+            animation: shakeHard 0.3s ease-in-out infinite;
+        }
+
+        @keyframes shakeHard {
+            0% { transform: translate(0, 0); }
+            25% { transform: translate(-5px, 5px); }
+            50% { transform: translate(5px, -5px); }
+            75% { transform: translate(-5px, -5px); }
+            100% { transform: translate(0, 0); }
+        }
+
+        /* =========================================
+           CONTROLS & FOOTER
+           ========================================= */
+        #controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        .btn-main {
+            background: linear-gradient(135deg, var(--neon-blue), var(--neon-pink));
+            border: none;
+            padding: 18px;
+            border-radius: 50px;
+            color: white;
+            font-weight: bold;
+            font-size: 1.1rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 5px 20px rgba(0, 243, 255, 0.3);
+            cursor: pointer;
+            transition: transform 0.1s;
+            width: 100%;
+        }
+
+        .btn-main:active {
+            transform: scale(0.96);
+        }
+
+        /* Toggle Switch Container */
+        .toggles-row {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            background: var(--glass);
+            padding: 10px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border);
+        }
+
+        .toggle-btn {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: #888;
+            padding: 8px 16px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .toggle-btn.active {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border-color: white;
+            text-shadow: 0 0 10px white;
+        }
+
+        .footer-text {
+            text-align: center;
+            font-size: 0.8rem;
+            color: #666;
+            margin-top: 10px;
+        }
+
+        /* =========================================
+           START OVERLAY (iOS Permission)
+           ========================================= */
+        #start-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(5, 5, 5, 0.95);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 30px;
+            text-align: center;
+        }
+
+        #start-btn {
+            margin-top: 30px;
+            background: white;
+            color: black;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 30px;
+            font-weight: 900;
+            font-size: 1.2rem;
+            box-shadow: 0 0 30px rgba(255,255,255,0.4);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4); }
+            70% { box-shadow: 0 0 0 15px rgba(255, 255, 255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+        }
+
+        /* Shake Hint Animation */
+        .shake-icon {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            display: block;
+            animation: tilt-shaking 0.5s infinite;
+        }
+        @keyframes tilt-shaking {
+            0% { transform: rotate(0deg); }
+            25% { transform: rotate(10deg); }
+            50% { transform: rotate(0deg); }
+            75% { transform: rotate(-10deg); }
+            100% { transform: rotate(0deg); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Starfield Background -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Permission Overlay -->
+    <div id="start-overlay">
+        <span class="shake-icon">👋</span>
+        <h2 style="margin-bottom: 10px;">READY TO SHAKE?</h2>
+        <p style="color: #888;">Enable motion sensors to play.</p>
+        <button id="start-btn">START</button>
+    </div>
+
+    <!-- Main Application -->
+    <div id="app-container">
+        <header>
+            <h1>SHAKE & GUESS</h1>
+        </header>
+
+        <div id="display-area">
+            <div id="result-content">?</div>
+        </div>
+
+        <div id="controls">
+            <!-- Settings Toggles -->
+            <div class="toggles-row">
+                <button class="toggle-btn active" id="mode-num" onclick="App.setMode('num')">123</button>
+                <button class="toggle-btn" id="mode-emoji" onclick="App.setMode('emoji')">😇</button>
+                <div style="width:1px; background:var(--border); margin:0 5px;"></div>
+                <button class="toggle-btn active" id="tog-sound" onclick="App.toggleSound()">🔊</button>
+                <button class="toggle-btn active" id="tog-vib" onclick="App.toggleVib()">📳</button>
+            </div>
+
+            <button class="btn-main" id="manual-btn">TAP TO GENERATE</button>
+            
+            <div class="footer-text">
+                Shake your device or tap the button
+            </div>
+        </div>
+    </div>
+
+<script>
+/**
+ * SHAKE & GUESS ENGINE
+ * Includes: Starfield BG, Physics Audio, Motion Detection
+ */
+
+const CONFIG = {
+    shakeThreshold: 20, // m/s² acceleration needed
+    cooldown: 800,      // ms between shakes
+    emojis: ['😀','😃','😄','😁','😆','😅','😂','🤣','🥲','☺️','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗','😙','😚','😋','😛','😝','😜','🤪','🤨','🧐','🤓','😎','🥸','🤩','🥳','😏','😒','😞','😔','😟','😕','🙁','☹️','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧','😮','😲','🥱','😴','🤤','😪','😵','🤐','🥴','🤢','🤮','🤧','😷','🤒','🤕','🤑','🤠','😈','👿','👹','👺','🤡','💩','👻','💀','☠️','👽','👾','🤖',
+'🐵','🐒','🦍','🦧','🐶','🐕','🐩','🐺','🦊','🦝','🐱','🐈','🦁','🐯','🐅','🐆','🐴','🐎','🦄','🦓','🦌','🐮','🐂','🐃','🐄','🐷','🐖','🐗','🐽','🐏','🐑','🐐','🐪','🐫','🦙','🦒','🐘','🦏','🦛','🐭','🐁','🐀','🐹','🐰','🐇','🐿️','🦔','🦇','🐻','🐨','🐼','🦥','🦦','🦨','🦘','🦡','🐾','🦃','🐔','🐓','🐣','🐤','🐥','🐦','🐧','🕊️','🦅','🦆','🦢','🦉','🦩','🦚','🦜','🐸','🐊','🐢','🦎','🐍','🐲','🐉','🦕','🦖','🐳','🐋','🐬','🐟','🐠','🐡','🦈','🐙','🦑','🦐','🦀','🐚','🪸','🪼','🪱','🐌','🦋','🐛','🐜','🐝','🐞','🦗','🪳','🕷️','🕸️','🦂','🦟','🪰','🪲','🪳','🪴',
+'🍏','🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍈','🍒','🍑','🥭','🍍','🥥','🥝','🍅','🍆','🥑','🥦','🥬','🥒','🌶️','🫑','🌽','🥕','🫒','🧄','🧅','🥔','🍠','🥐','🥯','🍞','🥖','🥨','🥞','🧇','🧀','🍖','🍗','🥩','🥓','🍔','🍟','🍕','🌭','🥪','🌮','🌯','🥙','🧆','🥚','🍳','🥘','🍲','🥣','🥗','🍿','🧈','🧂','🥫','🍱','🍘','🍙','🍚','🍛','🍜','🍝','🍠','🍢','🍣','🍤','🍥','🥮','🍡','🥟','🦪','🍦','🍧','🍨','🍩','🍪','🎂','🍰','🧁','🥧','🍫','🍬','🍭','🍮','🍯','🍼','🥛','☕','🍵','🥤','🍶','🍺','🍻','🥂','🍷','🥃','🍸','🍹','🧉','🧊',
+'💌','💘','💝','💖','💗','💓','💞','💕','💟','❣️','💔','❤️‍🔥','❤️‍🩹','❤️','🧡','💛','💚','💙','💜','🤎','🖤','🤍','💯','💢','💥','💫','💦','💨','🕳️','💣','💬','👁️‍🗨️','🗨️','🗯️','💭','💤',
+'🏳️','🏴','🏁','🚩','🏳️‍🌈','🏳️‍⚧️','🇺🇳','🇦🇫','🇦🇽','🇦🇱','🇩🇿','🇦🇸','🇦🇩','🇦🇴','🇦🇮','🇦🇶','🇦🇬','🇦🇷','🇦🇲','🇦🇼','🇦🇺','🇦🇹','🇦🇿','🇧🇸','🇧🇭','🇧🇩','🇧🇧','🇧🇾','🇧🇪','🇧🇿','🇧🇯','🇧🇲','🇧🇹','🇧🇴','🇧🇦','🇧🇼','🇧🇷','🇮🇴','🇻🇬','🇧🇳','🇧🇬','🇧🇫','🇧🇮','🇨🇻','🇰🇭','🇨🇲','🇨🇦','🇰🇾','🇨🇫','🇹🇩','🇨🇱','🇨🇳','🇨🇽','🇨🇨','🇨🇴','🇰🇲','🇨🇬','🇨🇩','🇨🇰','🇨🇷','🇨🇮','🇭🇷','🇨🇺','🇨🇼','🇨🇾','🇨🇿','🇩🇰','🇩🇯','🇩🇲','🇩🇴','🇪🇨','🇪🇬','🇸🇻','🇬🇶','🇪🇷','🇪🇪','🇪🇹','🇪🇺','🇫🇰','🇫🇴','🇫🇯','🇫🇮','🇫🇷','🇬🇫','🇵🇫','🇹🇫','🇬🇦','🇬🇲','🇬🇪','🇩🇪','🇬🇭','🇬🇮','🇬🇷','🇬🇱','🇬🇩','🇬🇵','🇬🇺','🇬🇹','🇬🇬','🇬🇳','🇬🇼','🇬🇾','🇭🇹','🇭🇳','🇭🇰','🇭🇺','🇮🇸','🇮🇳','🇮🇩','🇮🇷','🇮🇶','🇮🇪','🇮🇲','🇮🇱','🇮🇹','🇯🇲','🇯🇵','🇯🇪','🇯🇴','🇰🇿','🇰🇪','🇰🇮','🇽🇰','🇰🇼','🇰🇬','🇱🇦','🇱🇻','🇱🇧','🇱🇸','🇱🇷','🇱🇾','🇱🇮','🇱🇹','🇱🇺','🇲🇴','🇲🇰','🇲🇬','🇲🇼','🇲🇾','🇲🇻','🇲🇱','🇲🇹','🇲🇭','🇲🇶','🇲🇷','🇲🇺','🇾🇹','🇲🇽','🇫🇲','🇲🇩','🇲🇨','🇲🇳','🇲🇪','🇲🇸','🇲🇦','🇲🇿','🇲🇲','🇳🇦','🇳🇷','🇳🇵','🇳🇱','🇳🇨','🇳🇿','🇳🇮','🇳🇪','🇳🇬','🇳🇺','🇳🇫','🇰🇵','🇲🇵','🇳🇴','🇴🇲','🇵🇰','🇵🇼','🇵🇸','🇵🇦','🇵🇬','🇵🇾','🇵🇪','🇵🇭','🇵🇳','🇵🇱','🇵🇹','🇵🇷','🇶🇦','🇷🇴','🇷🇺','🇷🇼','🇷🇪','🇼🇸','🇸🇲','🇸🇹','🇸🇦','🇸🇳','🇷🇸','🇸🇨','🇸🇱','🇸🇬','🇸🇰','🇸🇮','🇸🇧','🇸🇴','🇿🇦','🇰🇷','🇸🇸','🇪🇸','🇱🇰','🇸🇩','🇸🇷','🇸🇿','🇸🇪','🇨🇭','🇸🇾','🇹🇼','🇹🇯','🇹🇿','🇹🇭','🇹🇱','🇹🇬','🇹🇰','🇹🇴','🇹🇹','🇹🇳','🇹🇷','🇹🇲','🇹🇨','🇹🇻','🇺🇬','🇺🇦','🇦🇪','🇬🇧','🇺🇸','🇺🇾','🇺🇿','🇻🇺','🇻🇦','🇻🇪','🇻🇳','🇼🇫','🇪🇭','🇾🇪','🇿🇲','🇿🇼']
+};
+
+class Starfield {
+    constructor() {
+        this.canvas = document.getElementById('bg-canvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.stars = [];
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.speed = 0.5;
+        this.init();
+    }
+
+    init() {
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        for(let i=0; i<100; i++) this.stars.push(this.createStar());
+        this.animate();
+    }
+
+    createStar() {
+        return {
+            x: Math.random() * this.width,
+            y: Math.random() * this.height,
+            z: Math.random() * 2, // size
+            a: Math.random() // alpha
+        };
+    }
+
+    resize() {
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.canvas.width = this.width;
+        this.canvas.height = this.height;
+    }
+
+    boost() {
+        // Warp speed effect on shake
+        this.speed = 15;
+        setTimeout(() => {
+            const decal = setInterval(() => {
+                this.speed *= 0.9;
+                if(this.speed <= 0.5) {
+                    this.speed = 0.5;
+                    clearInterval(decal);
+                }
+            }, 50);
+        }, 200);
+    }
+
+    animate() {
+        this.ctx.clearRect(0, 0, this.width, this.height);
+        this.ctx.fillStyle = '#fff';
+        
+        this.stars.forEach(star => {
+            star.y += this.speed * (star.z * 0.5);
+            if(star.y > this.height) {
+                star.y = 0;
+                star.x = Math.random() * this.width;
+            }
+            
+            this.ctx.globalAlpha = star.a;
+            this.ctx.beginPath();
+            this.ctx.arc(star.x, star.y, star.z, 0, Math.PI * 2);
+            this.ctx.fill();
+        });
+        
+        requestAnimationFrame(() => this.animate());
+    }
+}
+
+class AudioSynth {
+    constructor() {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    playPop() {
+        if(this.ctx.state === 'suspended') this.ctx.resume();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        // Futuristic Pop Sound
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(800, this.ctx.currentTime + 0.1);
+
+        gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.3);
+    }
+}
+
+const App = {
+    mode: 'num', // 'num' or 'emoji'
+    soundOn: true,
+    vibOn: true,
+    lastShake: 0,
+    bg: null,
+    audio: null,
+    
+    init() {
+        this.bg = new Starfield();
+        this.audio = new AudioSynth();
+        
+        // Hide overlay
+        document.getElementById('start-overlay').style.display = 'none';
+
+        // Listeners
+        window.addEventListener('devicemotion', (e) => this.handleMotion(e));
+        document.getElementById('manual-btn').addEventListener('click', () => this.trigger());
+    },
+
+    requestPermission() {
+        // iOS 13+ requires this
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+            DeviceMotionEvent.requestPermission()
+                .then(response => {
+                    if (response === 'granted') {
+                        this.init();
+                    } else {
+                        alert("Motion permission is required to shake!");
+                        this.init(); // Init anyway for button click
+                    }
+                })
+                .catch(console.error);
+        } else {
+            // Android / Non-iOS
+            this.init();
+        }
+    },
+
+    handleMotion(e) {
+        const now = Date.now();
+        if ((now - this.lastShake) < CONFIG.cooldown) return;
+
+        const acc = e.accelerationIncludingGravity || e.acceleration;
+        if (!acc) return;
+
+        // Calculate Magnitude (Strength of shake)
+        const magnitude = Math.sqrt(acc.x**2 + acc.y**2 + acc.z**2);
+
+        // Threshold check (approx 20m/s^2 is a good hard shake, gravity is ~9.8)
+        if (magnitude > CONFIG.shakeThreshold) {
+            this.lastShake = now;
+            this.trigger();
+        }
+    },
+
+    trigger() {
+        // 1. Generate Content
+        let content = '';
+        let color = '';
+
+        if (this.mode === 'num') {
+            content = Math.floor(Math.random() * 100) + 1;
+            color = 'var(--neon-blue)';
+        } else {
+            content = CONFIG.emojis[Math.floor(Math.random() * CONFIG.emojis.length)];
+            color = 'var(--neon-pink)';
+        }
+
+        // 2. Update UI
+        const el = document.getElementById('result-content');
+        
+        // Reset animation
+        el.classList.remove('pop-in');
+        void el.offsetWidth; // Trigger reflow
+        
+        el.innerText = content;
+        el.style.textShadow = `0 0 30px ${color}`;
+        el.classList.add('pop-in');
+
+        // 3. Feedback
+        if (this.vibOn && navigator.vibrate) navigator.vibrate(200);
+        if (this.soundOn) this.audio.playPop();
+        
+        // 4. Background Effect
+        this.bg.boost();
+    },
+
+    // UI Toggles
+    setMode(m) {
+        this.mode = m;
+        document.getElementById('mode-num').className = m === 'num' ? 'toggle-btn active' : 'toggle-btn';
+        document.getElementById('mode-emoji').className = m === 'emoji' ? 'toggle-btn active' : 'toggle-btn';
+    },
+    toggleSound() {
+        this.soundOn = !this.soundOn;
+        document.getElementById('tog-sound').classList.toggle('active');
+    },
+    toggleVib() {
+        this.vibOn = !this.vibOn;
+        document.getElementById('tog-vib').classList.toggle('active');
+    }
+};
+
+// Bind Start Button
+document.getElementById('start-btn').addEventListener('click', () => App.requestPermission());
+
+</script>
+</body>
+</html>
